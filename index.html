@@ -275,12 +275,14 @@ const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return d;};
 function norm(s){return String(s).toLowerCase().replace(/[’`]/g,"'").replace(/\bi'm\b/g,"i am").replace(/\bit's\b/g,"it is").replace(/\b(he|she|where|what|that)'s\b/g,"$1 is").replace(/\b(you|we|they)'re\b/g,"$1 are").replace(/[¿?¡!.,;:"']/g,"").replace(/\s+/g," ").trim();}
 function bare(s){return norm(s).normalize("NFD").replace(/[̀-ͯ]/g,"");}
 function lev(a,b){const m=a.length,n=b.length;if(!m)return n;if(!n)return m;let p=Array.from({length:n+1},(_,i)=>i);for(let i=1;i<=m;i++){const c=[i];for(let j=1;j<=n;j++)c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));p=c;}return p[n];}
-function checkText(input,accepted){const n=norm(input);if(!n)return{ok:false};
+function checkText(input,accepted,known){const n=norm(input);if(!n)return{ok:false};
   for(const a of accepted)if(norm(a)===n)return{ok:true};
+  const b=bare(input);if(known&&known.has(b)&&!accepted.some(a=>bare(a)===b))return{ok:false};
   for(const a of accepted)if(bare(a)===bare(input))return{ok:true,note:"Watch the accents: "+a};
   for(const a of accepted){const t=bare(a);if(t.length>=5&&lev(t,bare(input))<=1)return{ok:true,note:"Small typo. Correct spelling: "+a};}
   return{ok:false};}
 function esAccepted(es){const out=[es];const noArt=es.replace(/^(el|la|los|las|un|una)\s+/i,"");if(noArt!==es)out.push(noArt);const noPro=es.replace(/^(yo|tú|nosotros)\s+/i,"");if(noPro!==es)out.push(noPro);return out;}
+const ES_KNOWN=new Set(COURSE.flatMap(u=>u.lessons.flatMap(l=>[...l.vocab.flatMap(v=>esAccepted(v[0])),...l.sentences.map(x=>x.es)])).map(bare));
 function enAccepted(v){const base=[v[1],...v.slice(2)];return base.flatMap(e=>[e,"the "+e,"a "+e,"an "+e]);}
 function spokenMatch(heard,target){const a=bare(heard).split(" ").filter(Boolean),t=bare(target).split(" ").filter(Boolean);if(!a.length)return false;const hit=t.filter(w=>a.some(x=>x===w||(w.length>3&&lev(x,w)<=1))).length;return hit/t.length>=0.6;}
 function tokens(s){const t=s.replace(/[¿?¡!.,]/g,"").split(/\s+/).filter(Boolean);if(t.length&&!NAMES.has(t[0]))t[0]=t[0].toLowerCase();return t;}
@@ -373,7 +375,7 @@ function typeEs(en,es,word){let input;const acc=esAccepted(es);return{prompt:"Wr
   render(body,ctl){input=h("input",{class:"field",id:"answer",type:"text",lang:"es",autocomplete:"off",autocapitalize:"off",autocorrect:"off",spellcheck:"false",placeholder:"Type in Spanish","aria-label":"Your answer in Spanish",oninput:()=>ctl.ready(input.value.trim().length>0)});
     const acs=h("div",{class:"accents"},[..."áéíóúñ¿¡"].map(c=>h("button",{type:"button",text:c,"aria-label":"Insert "+c,onclick:()=>{const p=input.selectionStart??input.value.length;input.value=input.value.slice(0,p)+c+input.value.slice(input.selectionEnd??p);input.focus();input.setSelectionRange(p+1,p+1);ctl.ready(true);}})));
     body.append(h("div",{class:"wordcard"},h("span",{text:en})),input,acs);setTimeout(()=>input.focus(),50);},
-  check(){const r=checkText(input.value,acc);return{ok:r.ok,note:r.note,correct:es,user:input.value};}};}
+  check(){const r=checkText(input.value,acc,ES_KNOWN);return{ok:r.ok,note:r.note,correct:es,user:input.value};}};}
 function speak(s){let heard="",on=false;return{prompt:"Say this out loud",ctx:"",
   render(body,ctl){const out=h("div",{class:"heard muted",text:"Tap the mic, say the sentence, then tap again"});const mic=h("button",{class:"mic","aria-label":"Start or stop recording"},ic("mic"));
     dictHandler=(kind,val)=>{if(kind==="partial"){out.textContent=(heard+" "+val).trim();out.classList.remove("muted");}else if(kind==="final"){heard=(heard+" "+val).trim();out.textContent=heard;out.classList.remove("muted");ctl.ready(true);}else if(kind==="state"){on=val==="listening";mic.classList.toggle("on",on);}};
