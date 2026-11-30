@@ -279,8 +279,11 @@ function checkText(input,accepted,known){const n=norm(input);if(!n)return{ok:fal
   for(const a of accepted)if(norm(a)===n)return{ok:true};
   const b=bare(input);if(known&&known.has(b)&&!accepted.some(a=>bare(a)===b))return{ok:false};
   for(const a of accepted)if(bare(a)===bare(input))return{ok:true,note:"Watch the accents: "+a};
-  for(const a of accepted){const t=bare(a);if(t.length>=5&&lev(t,bare(input))<=1)return{ok:true,note:"Small typo. Correct spelling: "+a};}
-  return{ok:false};}
+  let ending=false;
+  for(const a of accepted){const t=bare(a);if(t.length<5||lev(t,b)>1)continue;if(endingSwap(t,b)){ending=true;continue;}return{ok:true,note:"Small typo. Correct spelling: "+a};}
+  return ending?{ok:false,note:"Check the ending: it changes the verb person or the gender."}:{ok:false};}
+function endingSwap(t,b){if(t.length!==b.length)return false;let d=-1;for(let i=0;i<t.length;i++)if(t[i]!==b[i]){if(d>=0)return false;d=i;}
+  return d>=0&&(d===t.length-1||t[d+1]===" ")&&"aeo".includes(t[d])&&"aeo".includes(b[d]);}
 function esAccepted(es){const out=[es];const noArt=es.replace(/^(el|la|los|las|un|una)\s+/i,"");if(noArt!==es)out.push(noArt);const noPro=es.replace(/^(yo|tú|nosotros)\s+/i,"");if(noPro!==es)out.push(noPro);return out;}
 const ES_KNOWN=new Set(COURSE.flatMap(u=>u.lessons.flatMap(l=>[...l.vocab.flatMap(v=>esAccepted(v[0])),...l.sentences.map(x=>x.es)])).map(bare));
 function enAccepted(v){const base=[v[1],...v.slice(2)];return base.flatMap(e=>[e,"the "+e,"a "+e,"an "+e]);}
