@@ -335,6 +335,7 @@ const currentLesson=()=>ALL_LESSONS.find(l=>!isDone(l.id));
 const use=n=>(window.claude&&typeof window.claude.use==="function")?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
 const caps={sample:undefined,tts:null,dict:null};
 let dictHandler=null;
+function stopDictation(){if(!dictHandler)return;dictHandler=null;try{if(caps.dict)Promise.resolve(caps.dict.stop()).catch(()=>{});}catch(e){}}
 use("sample").then(s=>{caps.sample=s||null;if(view==="tutor")render();});
 use("tts").then(t=>{caps.tts=t||null;});
 use("dictation").then(d=>{if(!d)return;caps.dict=d;try{d.onPartial(({text})=>dictHandler&&dictHandler("partial",text));d.onFinal(({text})=>dictHandler&&dictHandler("final",text));d.onState(({state:s})=>dictHandler&&dictHandler("state",s));}catch(e){caps.dict=null;}if(view==="tutor")render();});
@@ -406,14 +407,14 @@ function startLesson(lesson,practice){tickHearts();if(!practice&&state.hearts<=0
   const makers=practice?buildPractice():buildLesson(lesson);
   L={lesson,practice,queue:makers.map(m=>({make:m,again:false})),i:0,total:makers.length,cleared:0,mistakes:0};
   const root=h("section",{class:"lesson",id:"lesson","aria-label":practice?"Practice":lesson.title});$("#app").append(root);showExercise();}
-function closeLesson(){dictHandler=null;try{caps.tts&&caps.tts.stop();}catch(e){}const el=$("#lesson");if(el)el.remove();L=null;render();}
+function closeLesson(){stopDictation();try{caps.tts&&caps.tts.stop();}catch(e){}const el=$("#lesson");if(el)el.remove();L=null;render();}
 function lessonBar(){return h("div",{class:"lbar"},h("button",{class:"close","aria-label":"Quit lesson",onclick:closeLesson},ic("x")),h("div",{class:"prog"},h("i",{style:`width:${Math.round(100*L.cleared/L.total)}%`})),L.practice?h("span",{class:"stat xp small",text:"Practice"}):h("span",{class:"stat hearts"},ic("heart"),String(state.hearts)));}
 function showExercise(){const root=$("#lesson");if(L.i>=L.queue.length)return finishLesson();const slot=L.queue[L.i];const ex=slot.make();
   const body=h("div",{class:"lbody"},h("h2",{text:ex.prompt}));const foot=h("div",{class:"lfoot"});const checkBtn=h("button",{class:"btn wide",disabled:true,text:"Check"});
   const next=()=>{L.i++;if(!L.practice&&state.hearts<=0)return outOfHearts();showExercise();};
   const resolve=res=>{if(ex.word&&!res.soft){noteWord(ex.word,res.ok);save();}if(res.ok||res.soft){L.cleared++;}else{L.mistakes++;if(!L.practice){state.hearts=Math.max(0,state.hearts-1);if(!state.heartsAt)state.heartsAt=Date.now();save();}if(!slot.again)L.queue.push({make:slot.make,again:true});else L.cleared++;}
     root.querySelector(".lbar").replaceWith(lessonBar());body.querySelectorAll("button,input").forEach(b=>{if(!b.classList.contains("sound"))b.disabled=true;});feedback(foot,ex,res,next);};
-  const ctl={ready:b=>{checkBtn.disabled=!b;},finish:resolve,skip:()=>{dictHandler=null;L.cleared++;L.i++;showExercise();}};
+  const ctl={ready:b=>{checkBtn.disabled=!b;},finish:resolve,skip:()=>{stopDictation();L.cleared++;L.i++;showExercise();}};
   checkBtn.addEventListener("click",()=>resolve(ex.check()));
   if(!ex.auto)foot.append(checkBtn);else foot.append(h("div",{class:"muted small",text:"Tap a Spanish word, then its English meaning."}));
   root.replaceChildren(lessonBar(),body,foot);ex.render(body,ctl);}
@@ -444,7 +445,7 @@ function noHearts(){const sheet=h("div",{class:"sheet",onclick:e=>{if(e.target==
 /* ---------- Views ---------- */
 let view="learn";
 const VIEWS=[["learn","Learn","book"],["tutor","Tutor","chat"],["profile","Progress","user"]];
-function route(){const k=location.hash.replace("#","");view=VIEWS.some(v=>v[0]===k)?k:"learn";render();}
+function route(){const k=location.hash.replace("#","");if(view==="tutor"&&k!=="tutor")stopDictation();view=VIEWS.some(v=>v[0]===k)?k:"learn";render();}
 function render(){tickHearts();
   $("#s-streak").replaceChildren(ic("flame"),String(liveStreak()));$("#s-xp").replaceChildren(ic("bolt"),String(state.xp));$("#s-hearts").replaceChildren(ic("heart"),String(state.hearts));
   $("#tabs").replaceChildren(...VIEWS.map(([k,label,icon])=>h("a",{href:"#"+k,"aria-current":view===k?"page":null},ic(icon),label)));
