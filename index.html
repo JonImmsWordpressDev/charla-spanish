@@ -308,7 +308,7 @@ function mergeProgress(a,b){a=Object.assign(fresh(),a);b=Object.assign(fresh(),b
   const day=a.lastDay===b.lastDay?{lastDay:a.lastDay,streak:Math.max(a.streak,b.streak)}:a.lastDay>b.lastDay?{lastDay:a.lastDay,streak:a.streak}:{lastDay:b.lastDay,streak:b.streak};
   const daily=maxBy(a.daily,b.daily),keep={};for(let i=0;i<14;i++){const k=dayStr(daysAgo(i));if(daily[k])keep[k]=daily[k];}
   return JSON.parse(JSON.stringify({xp:Math.max(a.xp,b.xp),streak:day.streak,lastDay:day.lastDay,hearts:newer.hearts,heartsAt:newer.heartsAt,
-    done:maxBy(a.done,b.done),daily:keep,missed:maxBy(a.missed,b.missed),updatedAt:Math.max(a.updatedAt,b.updatedAt),resetAt:a.resetAt}));}
+    done:maxBy(a.done,b.done),daily:keep,missed:newer.missed,updatedAt:Math.max(a.updatedAt,b.updatedAt),resetAt:a.resetAt}));}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 // Folds the account copy into state; true when that changed what this device shows.
 function absorb(d){const before=JSON.stringify(state);state=mergeProgress(state,d||{});saveLocal();return JSON.stringify(state)!==before;}
