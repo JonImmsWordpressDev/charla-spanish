@@ -335,7 +335,7 @@ const currentLesson=()=>ALL_LESSONS.find(l=>!isDone(l.id));
 const use=n=>(window.claude&&typeof window.claude.use==="function")?Promise.resolve(window.claude.use(n)).catch(()=>null):Promise.resolve(null);
 const caps={sample:undefined,tts:null,dict:null};
 let dictHandler=null;
-function stopDictation(){if(!dictHandler)return;dictHandler=null;try{if(caps.dict)Promise.resolve(caps.dict.stop()).catch(()=>{});}catch(e){}}
+function stopDictation(){tutor.micOn=false;if(!dictHandler)return;dictHandler=null;try{if(caps.dict)Promise.resolve(caps.dict.stop()).catch(()=>{});}catch(e){}}
 use("sample").then(s=>{caps.sample=s||null;if(view==="tutor")render();});
 use("tts").then(t=>{caps.tts=t||null;});
 use("dictation").then(d=>{if(!d)return;caps.dict=d;try{d.onPartial(({text})=>dictHandler&&dictHandler("partial",text));d.onFinal(({text})=>dictHandler&&dictHandler("final",text));d.onState(({state:s})=>dictHandler&&dictHandler("state",s));}catch(e){caps.dict=null;}if(view==="tutor")render();});
@@ -471,7 +471,7 @@ function profileView(){const doneCount=ALL_LESSONS.filter(l=>isDone(l.id)).lengt
 
 /* ---------- AI tutor chat ---------- */
 const SCEN=[["meet","Meet someone new","You are meeting the learner for the first time at a language exchange."],["cafe","Order at a café","You are a friendly waiter in a café in Madrid and the learner is the customer."],["family","Talk about family","You are a curious new friend asking about the learner's family and home."],["city","Ask for directions","You are a local on the street and the learner is a visitor finding their way."]];
-const tutor={scen:"meet",msgs:[],busy:false,showEn:{},draft:""};
+const tutor={scen:"meet",msgs:[],busy:false,showEn:{},draft:"",micOn:false};
 function knownWords(){let ls=ALL_LESSONS.filter(l=>isDone(l.id));if(!ls.length)ls=[ALL_LESSONS[0]];return ls.flatMap(l=>l.vocab.map(v=>v[0])).join(", ");}
 function parseTutor(raw){const g=(re)=>{const m=raw.match(re);return m?m[1].trim():"";};const es=g(/ES:\s*([\s\S]*?)(?=\n\s*EN:|$)/),en=g(/EN:\s*([\s\S]*?)(?=\n\s*TIP:|$)/);let tip=g(/TIP:\s*([\s\S]*)$/);if(/^none\.?$/i.test(tip))tip="";return{es:es||(/^(ES|EN|TIP):/m.test(raw)?"":raw.trim()),en,tip};}
 function tutorPrompt(){const s=SCEN.find(x=>x[0]===tutor.scen);return `You are a warm Spanish conversation partner inside a language learning app. The learner speaks English and is a beginner (CEFR A1).\nRole play: ${s[2]}\nWords the learner has studied: ${knownWords()}.\nRules: reply in Spanish with one or two short sentences in the present tense, prefer the studied words, and end with a simple question so the chat keeps going. If the learner writes in English, answer anyway and show them how to say it in Spanish in the tip.\nOutput exactly this plain text format with no markdown:\nES: <your Spanish reply>\nEN: <English translation of your reply>\nTIP: <one short English tip that corrects or improves the learner's last message, or the word none>\n\nStart the conversation now with a greeting.`;}
@@ -483,7 +483,7 @@ async function tutorTurn(){if(!caps.sample||tutor.busy)return;tutor.busy=true;co
   tutor.busy=false;if(view==="tutor"){render();scrollChat();}}
 function scrollChat(){const m=$("#main");m.scrollTop=m.scrollHeight;}
 function paintLast(bot){const el=document.querySelector(".msg.bot:last-of-type .es");if(el)el.textContent=parseTutor(bot.raw).es||"...";}
-function sendTutor(text){text=text.trim();if(!text||tutor.busy)return;tutor.error="";tutor.draft="";tutor.msgs.push({role:"user",raw:text});tutorTurn();}
+function sendTutor(text){text=text.trim();if(!text||tutor.busy)return;stopDictation();tutor.error="";tutor.draft="";tutor.msgs.push({role:"user",raw:text});tutorTurn();}
 function tutorView(){const out=[h("h1",{style:"font-size:1.6rem",text:"Conversation tutor"}),h("p",{class:"muted",style:"margin:6px 0 14px",text:"Chat in Spanish with an AI partner that sticks to the words you have studied and corrects you gently."})];
   if(caps.sample===null){out.push(h("div",{class:"card"},h("h3",{text:"Tutor unavailable here"}),h("p",{class:"muted",style:"margin:6px 0 0",text:"The AI tutor runs when this page is opened in Claude by a signed-in viewer. Lessons and practice still work."})));return out;}
   out.push(h("div",{class:"scen",role:"group","aria-label":"Scenario"},SCEN.map(s=>h("button",{"aria-pressed":String(tutor.scen===s[0]),text:s[1],onclick:()=>{if(tutor.busy)return;tutor.scen=s[0];tutor.msgs=[];tutor.showEn={};tutor.error="";render();}}))));
@@ -493,8 +493,8 @@ function tutorView(){const out=[h("h1",{style:"font-size:1.6rem",text:"Conversat
       streaming?null:h("div",{class:"tools"},hasVoice()?h("button",{onclick:()=>say(p.es)},ic("speaker"),"Listen"):null,p.en?h("button",{text:tutor.showEn[i]?"Hide English":"Show English",onclick:()=>{tutor.showEn[i]=!tutor.showEn[i];render();}}):null)));});
   out.push(chat);if(tutor.error)out.push(h("p",{class:"small",style:"color:var(--bad)",text:tutor.error}));
   const input=h("input",{class:"field",id:"tutor-input",type:"text",lang:"es",autocomplete:"off",placeholder:"Escribe en español...","aria-label":"Your message",value:tutor.draft||null,oninput:()=>{tutor.draft=input.value;},onkeydown:e=>{if(e.key==="Enter"){sendTutor(input.value);}}});
-  let on=false;const micBtn=caps.dict?h("button",{class:"iconbtn","aria-label":"Dictate your message"},ic("mic")):null;
-  if(micBtn)micBtn.addEventListener("click",()=>{if(on){Promise.resolve(caps.dict.stop()).catch(()=>{});return;}const base=input.value;let fin="";dictHandler=(k,v)=>{if(k==="partial")input.value=tutor.draft=(base+" "+fin+" "+v).trim();else if(k==="final"){fin=(fin+" "+v).trim();input.value=tutor.draft=(base+" "+fin).trim();}else if(k==="state"){on=v==="listening";micBtn.classList.toggle("on",on);}};caps.dict.start().catch(e=>{if(e&&e.code==="not_granted"){caps.dict=null;micBtn.remove();}});});
+  const micBtn=caps.dict?h("button",{class:"iconbtn"+(tutor.micOn?" on":""),id:"tutor-mic","aria-label":"Dictate your message"},ic("mic")):null;
+  if(micBtn)micBtn.addEventListener("click",()=>{if(tutor.micOn){Promise.resolve(caps.dict.stop()).catch(()=>{});return;}const base=input.value;let fin="";const put=t=>{tutor.draft=t;const el=$("#tutor-input");if(el)el.value=t;};dictHandler=(k,v)=>{if(k==="partial")put((base+" "+fin+" "+v).trim());else if(k==="final"){fin=(fin+" "+v).trim();put((base+" "+fin).trim());}else if(k==="state"){tutor.micOn=v==="listening";const b=$("#tutor-mic");if(b)b.classList.toggle("on",tutor.micOn);}};caps.dict.start().catch(e=>{if(e&&e.code==="not_granted"){caps.dict=null;micBtn.remove();}});});
   out.push(h("div",{class:"composer"},micBtn,input,h("button",{class:"iconbtn","aria-label":"Send",disabled:tutor.busy,onclick:()=>sendTutor(input.value)},ic("send"))));
   return out;}
 
