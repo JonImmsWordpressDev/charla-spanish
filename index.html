@@ -405,14 +405,14 @@ function buildPractice(){let pool=ALL_LESSONS.filter(l=>isDone(l.id));if(!pool.l
 let L=null;
 function startLesson(lesson,practice){tickHearts();if(!practice&&state.hearts<=0){noHearts();return;}
   const makers=practice?buildPractice():buildLesson(lesson);
-  L={lesson,practice,queue:makers.map(m=>({make:m,again:false})),i:0,total:makers.length,cleared:0,mistakes:0};
+  L={lesson,practice,queue:makers.map(m=>({make:m,again:false})),i:0,total:makers.length,cleared:0,mistakes:0,answered:0,correct:0};
   const root=h("section",{class:"lesson",id:"lesson","aria-label":practice?"Practice":lesson.title});$("#app").append(root);showExercise();}
 function closeLesson(){stopDictation();try{caps.tts&&caps.tts.stop();}catch(e){}const el=$("#lesson");if(el)el.remove();L=null;render();}
 function lessonBar(){return h("div",{class:"lbar"},h("button",{class:"close","aria-label":"Quit lesson",onclick:closeLesson},ic("x")),h("div",{class:"prog"},h("i",{style:`width:${Math.round(100*L.cleared/L.total)}%`})),L.practice?h("span",{class:"stat xp small",text:"Practice"}):h("span",{class:"stat hearts"},ic("heart"),String(state.hearts)));}
 function showExercise(){const root=$("#lesson");if(L.i>=L.queue.length)return finishLesson();const slot=L.queue[L.i];const ex=slot.make();
   const body=h("div",{class:"lbody"},h("h2",{text:ex.prompt}));const foot=h("div",{class:"lfoot"});const checkBtn=h("button",{class:"btn wide",disabled:true,text:"Check"});
   const next=()=>{L.i++;if(!L.practice&&state.hearts<=0)return outOfHearts();showExercise();};
-  const resolve=res=>{if(ex.word&&!res.soft){noteWord(ex.word,res.ok);save();}if(res.ok||res.soft){L.cleared++;}else{L.mistakes++;if(!L.practice){state.hearts=Math.max(0,state.hearts-1);if(!state.heartsAt)state.heartsAt=Date.now();save();}if(!slot.again)L.queue.push({make:slot.make,again:true});else L.cleared++;}
+  const resolve=res=>{if(ex.word&&!res.soft){noteWord(ex.word,res.ok);save();}L.answered++;if(res.ok||res.soft){L.cleared++;L.correct++;}else{L.mistakes++;if(!L.practice){state.hearts=Math.max(0,state.hearts-1);if(!state.heartsAt)state.heartsAt=Date.now();save();}if(!slot.again)L.queue.push({make:slot.make,again:true});else L.cleared++;}
     root.querySelector(".lbar").replaceWith(lessonBar());body.querySelectorAll("button,input").forEach(b=>{if(!b.classList.contains("sound"))b.disabled=true;});feedback(foot,ex,res,next);};
   const ctl={ready:b=>{checkBtn.disabled=!b;},finish:resolve,skip:()=>{stopDictation();L.cleared++;L.i++;showExercise();}};
   checkBtn.addEventListener("click",()=>resolve(ex.check()));
@@ -432,7 +432,7 @@ async function explain(ex,res,out){out.textContent="Thinking...";
   catch(e){if(e&&e.code==="not_granted")caps.sample=null;out.textContent=e&&e.code==="rate_limited"?"The tutor is busy. Try again in a moment.":"The tutor is not available right now.";}}
 function finishLesson(){const xp=L.practice?5:10+(L.mistakes===0?5:0);const first=!L.practice&&!isDone(L.lesson.id);award(xp);
   if(L.practice){tickHearts();if(state.hearts<MAX_HEARTS){state.hearts++;if(state.hearts>=MAX_HEARTS)state.heartsAt=0;}}else state.done[L.lesson.id]=(state.done[L.lesson.id]||0)+1;
-  save();const acc=Math.round(100*L.total/(L.total+L.mistakes));
+  save();const acc=L.answered?Math.round(100*L.correct/L.answered):100;
   $("#lesson").replaceChildren(h("div",{class:"done-screen"},h("div",{class:"badge"},ic("star")),h("h2",{text:L.practice?"Practice complete":first?"Lesson complete":"Lesson reviewed"}),
     h("p",{class:"muted",text:L.practice?"You earned a heart back.":L.mistakes===0?"No mistakes. That earned a 5 XP bonus.":"Missed questions came back until you got them."}),
     h("div",{class:"tiles3"},h("div",{class:"card"},h("b",{text:"+"+xp}),h("span",{class:"small muted",text:"XP"})),h("div",{class:"card"},h("b",{text:acc+"%"}),h("span",{class:"small muted",text:"Accuracy"})),h("div",{class:"card"},h("b",{text:String(liveStreak())}),h("span",{class:"small muted",text:"Day streak"}))),
