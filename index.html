@@ -457,18 +457,19 @@ function noHearts(){const sheet=h("div",{class:"sheet",onclick:e=>{if(e.target==
 let view="learn";
 const VIEWS=[["learn","Learn","book"],["tutor","Tutor","chat"],["profile","Progress","user"]];
 function route(){const k=location.hash.replace("#","");if(view==="tutor"&&k!=="tutor")stopDictation();view=VIEWS.some(v=>v[0]===k)?k:"learn";render();}
-function render(){tickHearts();
+function focusKey(){const a=document.activeElement;if(!a||!($("#main").contains(a)||$("#tabs").contains(a)))return null;return a.dataset.key?`[data-key="${CSS.escape(a.dataset.key)}"]`:a.id?"#"+CSS.escape(a.id):null;}
+function render(){tickHearts();const fk=focusKey();
   $("#s-streak").replaceChildren(ic("flame"),String(liveStreak()));$("#s-xp").replaceChildren(ic("bolt"),String(state.xp));$("#s-hearts").replaceChildren(ic("heart"),String(state.hearts));
-  $("#tabs").replaceChildren(...VIEWS.map(([k,label,icon])=>h("a",{href:"#"+k,"aria-current":view===k?"page":null},ic(icon),label)));
-  const main=$("#main");const y=main.scrollTop;const typing=document.activeElement&&document.activeElement.id==="tutor-input";main.replaceChildren(...(view==="tutor"?tutorView():view==="profile"?profileView():learnView()));main.scrollTop=view===render.last?y:0;render.last=view;const ti=typing&&$("#tutor-input");if(ti)ti.focus({preventScroll:true});}
+  $("#tabs").replaceChildren(...VIEWS.map(([k,label,icon])=>h("a",{href:"#"+k,"data-key":"tab-"+k,"aria-current":view===k?"page":null},ic(icon),label)));
+  const main=$("#main");const y=main.scrollTop;main.replaceChildren(...(view==="tutor"?tutorView():view==="profile"?profileView():learnView()));main.scrollTop=view===render.last?y:0;render.last=view;const fe=fk&&(main.querySelector(fk)||$("#tabs").querySelector(fk));if(fe)fe.focus({preventScroll:true});}
 function ring(done,goal){const c=2*Math.PI*26,p=Math.min(1,done/goal);return h("span",{html:`<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${done} of ${goal} XP today"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p)}"/></svg>`}).firstChild;}
 function learnView(){const cur=currentLesson();const t=todayXp();const out=[];
   out.push(h("div",{class:"card goal"},ring(t,GOAL),h("div",{style:"flex:1"},h("b",{text:`${t} / ${GOAL} XP today`}),h("div",{class:"muted small",text:t>=GOAL?"Daily goal reached. ¡Buen trabajo!":state.hearts<MAX_HEARTS?`Next heart in about ${nextHeartMin()} min`:cur?`Up next: ${cur.title}`:"Course complete. Keep practicing."})),
-    h("button",{class:"btn ghost",onclick:()=>startLesson(null,true)},ic("target"),"Practice")));
+    h("button",{class:"btn ghost","data-key":"practice",onclick:()=>startLesson(null,true)},ic("target"),"Practice")));
   let n=0;const offs=[0,58,0,-58];
   COURSE.forEach((u,ui)=>{const path=h("div",{class:"path"});u.lessons.forEach(l=>{const done=isDone(l.id),isCur=cur&&cur.id===l.id,locked=!done&&!isCur;const full=ALL_LESSONS.find(x=>x.id===l.id);
       path.append(h("div",{class:"node "+(done?"done":isCur?"current":"locked"),style:`transform:translateX(${offs[n%4]}px)`},isCur?h("span",{class:"start",text:"START"}):null,
-        h("button",{class:"tile",disabled:locked,"aria-label":`${l.title}: ${done?"completed, tap to review":isCur?"start lesson":"locked"}`,onclick:()=>startLesson(full,false)},h("span",null,done?ic("check"):locked?ic("lock"):String(n+1))),h("span",{class:"label",text:l.title})));n++;});
+        h("button",{class:"tile","data-key":"lesson-"+l.id,disabled:locked,"aria-label":`${l.title}: ${done?"completed, tap to review":isCur?"start lesson":"locked"}`,onclick:()=>startLesson(full,false)},h("span",null,done?ic("check"):locked?ic("lock"):String(n+1))),h("span",{class:"label",text:l.title})));n++;});
     out.push(h("section",{class:"unit"},h("div",{class:"banner"},h("div",{class:"eyebrow",text:`Unit ${ui+1} of ${COURSE.length}`}),h("h2",{text:u.title}),h("div",{class:"es",lang:"es",text:u.es})),path));});
   return out;}
 function profileView(){const doneCount=ALL_LESSONS.filter(l=>isDone(l.id)).length;const words=ALL_LESSONS.filter(l=>isDone(l.id)).reduce((a,l)=>a+l.vocab.length,0);
