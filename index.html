@@ -292,9 +292,19 @@ function tokens(s){const t=s.replace(/[¿?¡!.,]/g,"").split(/\s+/).filter(Boole
 
 /* ---------- State and persistence ---------- */
 const KEY="charla.v1",MAX_HEARTS=5,HEART_MS=20*60*1000,GOAL=30;
-const fresh=()=>({xp:0,streak:0,lastDay:"",hearts:MAX_HEARTS,heartsAt:0,done:{},daily:{},missed:{},updatedAt:0,resetAt:0});
+const fresh=()=>({xp:0,streak:0,lastDay:"",hearts:MAX_HEARTS,heartsAt:0,done:{},daily:{},xpBy:{},dailyBy:{},missed:{},updatedAt:0,resetAt:0});
+// This device's id, kept out of the synced copy: XP is counted per device so two devices' gains add up.
+const DEVICE=(()=>{const make=()=>"d"+Math.random().toString(36).slice(2,10)+Date.now().toString(36);
+  try{let d=localStorage.getItem(KEY+".device");if(!d){d=make();localStorage.setItem(KEY+".device",d);}return d;}catch(e){return make();}})();
+const recentDays=d=>{const keep={};for(let i=0;i<14;i++){const k=dayStr(daysAgo(i));if(d&&d[k])keep[k]=d[k];}return keep;};
+// xpBy {device: total} and dailyBy {device: {day: xp}} are the record; xp and daily are their sums.
+// A copy from before per-device counts (xp but no xpBy) folds its xp and daily into a "legacy" entry.
+function tally(s){if(!Object.keys(s.xpBy||{}).length&&s.xp>0){s.xpBy={legacy:s.xp};s.dailyBy={legacy:recentDays(s.daily)};}
+  const xpBy={},dailyBy={},daily={};for(const k of Object.keys(s.xpBy||{}).sort())xpBy[k]=s.xpBy[k];
+  for(const k of Object.keys(s.dailyBy||{}).sort()){const d=recentDays(s.dailyBy[k]);if(Object.keys(d).length)dailyBy[k]=d;for(const day in d)daily[day]=(daily[day]||0)+d[day];}
+  s.xpBy=xpBy;s.dailyBy=dailyBy;s.xp=Object.values(xpBy).reduce((n,v)=>n+v,0);s.daily=recentDays(daily);return s;}
 let state=fresh();
-try{const raw=localStorage.getItem(KEY);if(raw)state=Object.assign(fresh(),JSON.parse(raw));}catch(e){}
+try{const raw=localStorage.getItem(KEY);if(raw)state=tally(Object.assign(fresh(),JSON.parse(raw)));}catch(e){}
 let dbDoc=null,saving=false,dirty=false,synced=false;
 // missed: {spanish word: count}. A miss adds one, a correct answer takes one off, so words fade out of review once learned.
 function noteWord(w,ok){const m=state.missed||(state.missed={});const n=(m[w]||0)+(ok?-1:1);if(n>0)m[w]=n;else delete m[w];}
@@ -302,13 +312,14 @@ function weakWords(n){const m=state.missed||{};return Object.keys(m).filter(w=>l
 function lessonOf(w){return ALL_LESSONS.find(l=>l.vocab.some(v=>v[0]===w));}
 // Two devices (or a long-open tab) each hold a copy, so a write merges with the account copy instead of replacing it.
 // A copy that has not seen the latest "Reset all progress" (older resetAt) is dropped so the reset sticks.
-function mergeProgress(a,b){a=Object.assign(fresh(),a);b=Object.assign(fresh(),b);
+// XP takes the max per device entry: each device only grows its own, so gains made on two devices add up.
+function mergeProgress(a,b){a=tally(Object.assign(fresh(),a));b=tally(Object.assign(fresh(),b));
   if(a.resetAt!==b.resetAt){const keep=a.resetAt>b.resetAt?a:b;return JSON.parse(JSON.stringify(keep));}
   const newer=a.updatedAt>=b.updatedAt?a:b;const maxBy=(x,y)=>{const o={};for(const k of Object.keys(Object.assign({},x,y)).sort())o[k]=Math.max(x[k]||0,y[k]||0);return o;};
   const day=a.lastDay===b.lastDay?{lastDay:a.lastDay,streak:Math.max(a.streak,b.streak)}:a.lastDay>b.lastDay?{lastDay:a.lastDay,streak:a.streak}:{lastDay:b.lastDay,streak:b.streak};
-  const daily=maxBy(a.daily,b.daily),keep={};for(let i=0;i<14;i++){const k=dayStr(daysAgo(i));if(daily[k])keep[k]=daily[k];}
-  return JSON.parse(JSON.stringify({xp:Math.max(a.xp,b.xp),streak:day.streak,lastDay:day.lastDay,hearts:newer.hearts,heartsAt:newer.heartsAt,
-    done:maxBy(a.done,b.done),daily:keep,missed:newer.missed,updatedAt:Math.max(a.updatedAt,b.updatedAt),resetAt:a.resetAt}));}
+  const dailyBy={};for(const k of Object.keys(Object.assign({},a.dailyBy,b.dailyBy)))dailyBy[k]=maxBy(a.dailyBy[k]||{},b.dailyBy[k]||{});
+  return JSON.parse(JSON.stringify(tally(Object.assign(fresh(),{streak:day.streak,lastDay:day.lastDay,hearts:newer.hearts,heartsAt:newer.heartsAt,
+    done:maxBy(a.done,b.done),xpBy:maxBy(a.xpBy,b.xpBy),dailyBy,missed:newer.missed,updatedAt:Math.max(a.updatedAt,b.updatedAt),resetAt:a.resetAt}))));}
 function saveLocal(){try{localStorage.setItem(KEY,JSON.stringify(state));}catch(e){}}
 // Folds the account copy into state; true when that changed what this device shows.
 function absorb(d){const before=JSON.stringify(state);state=mergeProgress(state,d||{});saveLocal();return JSON.stringify(state)!==before;}
@@ -327,7 +338,7 @@ const nextHeartMin=()=>state.hearts>=MAX_HEARTS||!state.heartsAt?0:Math.max(1,Ma
 const liveStreak=()=>(state.lastDay===dayStr()||state.lastDay===dayStr(daysAgo(1)))?state.streak:0;
 const todayXp=()=>state.daily[dayStr()]||0;
 function award(xp){const t=dayStr();if(state.lastDay!==t){state.streak=state.lastDay===dayStr(daysAgo(1))?state.streak+1:1;state.lastDay=t;}
-  state.xp+=xp;state.daily[t]=(state.daily[t]||0)+xp;const keep={};for(let i=0;i<14;i++){const k=dayStr(daysAgo(i));if(state.daily[k])keep[k]=state.daily[k];}state.daily=keep;}
+  tally(state);state.xpBy[DEVICE]=(state.xpBy[DEVICE]||0)+xp;const d=state.dailyBy[DEVICE]||(state.dailyBy[DEVICE]={});d[t]=(d[t]||0)+xp;tally(state);}
 const isDone=id=>(state.done[id]||0)>0;
 const currentLesson=()=>ALL_LESSONS.find(l=>!isDone(l.id));
 
