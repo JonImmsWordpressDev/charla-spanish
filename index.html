@@ -491,7 +491,7 @@ async function tutorTurn(){if(!caps.sample||tutor.busy)return;tutor.busy=true;co
   if(convo.length>1&&convo[1].role==="user")convo.splice(1,0,{role:"assistant",content:"ES: ¡Hola!\nEN: Hello!\nTIP: none"});
   tutor.msgs.push(bot);render();scrollChat();
   try{const r=await caps.sample(convo,{cache:false,onText:({text})=>{bot.raw=text;paintLast(bot);}});bot.raw=r.text;}
-  catch(e){tutor.msgs.pop();if(e&&e.code==="not_granted")caps.sample=null;tutor.error=e&&e.code==="rate_limited"?"The tutor is busy. Wait a moment and send again.":"The tutor could not answer. Try again.";}
+  catch(e){tutor.msgs.pop();if(e&&e.code==="not_granted")caps.sample=null;const again=tutor.msgs.length?"send again":"start again";tutor.error=e&&e.code==="rate_limited"?`The tutor is busy. Wait a moment and ${again}.`:`The tutor could not answer. Try to ${again}.`;}
   tutor.busy=false;if(view==="tutor"){render();scrollChat();}}
 function scrollChat(){const m=$("#main");m.scrollTop=m.scrollHeight;}
 function paintLast(bot){const el=document.querySelector(".msg.bot:last-of-type .es");if(el)el.textContent=parseTutor(bot.raw).es||"...";}
@@ -499,7 +499,7 @@ function sendTutor(text){text=text.trim();if(!text||tutor.busy)return;stopDictat
 function tutorView(){const out=[h("h1",{style:"font-size:1.6rem",text:"Conversation tutor"}),h("p",{class:"muted",style:"margin:6px 0 14px",text:"Chat in Spanish with an AI partner that sticks to the words you have studied and corrects you gently."})];
   if(caps.sample===null){out.push(h("div",{class:"card"},h("h3",{text:"Tutor unavailable here"}),h("p",{class:"muted",style:"margin:6px 0 0",text:"The AI tutor runs when this page is opened in Claude by a signed-in viewer. Lessons and practice still work."})));return out;}
   out.push(h("div",{class:"scen",role:"group","aria-label":"Scenario"},SCEN.map(s=>h("button",{"aria-pressed":String(tutor.scen===s[0]),text:s[1],onclick:()=>{if(tutor.busy)return;tutor.scen=s[0];tutor.msgs=[];tutor.showEn={};tutor.error="";render();}}))));
-  if(!tutor.msgs.length){out.push(h("div",{class:"card center",style:"margin-top:14px"},h("p",{class:"muted",style:"margin:0",text:"Pick a scenario above, then start. Your partner speaks first."}),h("button",{class:"btn",disabled:caps.sample===undefined,text:caps.sample===undefined?"Connecting...":"Start conversation",onclick:()=>tutorTurn()})));return out;}
+  if(!tutor.msgs.length){out.push(h("div",{class:"card center",style:"margin-top:14px"},h("p",{class:"muted",style:"margin:0",text:"Pick a scenario above, then start. Your partner speaks first."}),h("button",{class:"btn",disabled:caps.sample===undefined,text:caps.sample===undefined?"Connecting...":"Start conversation",onclick:()=>{tutor.error="";tutorTurn();}}),tutor.error?h("p",{class:"small",style:"color:var(--bad);margin:0",text:tutor.error}):null));return out;}
   const chat=h("div",{class:"chat"});tutor.msgs.forEach((m,i)=>{if(m.role==="user"){chat.append(h("div",{class:"msg me",text:m.raw}));return;}const p=parseTutor(m.raw);const streaming=tutor.busy&&i===tutor.msgs.length-1;
     chat.append(h("div",{class:"msg bot"},h("div",{class:"es",lang:"es",text:p.es||"..."}),tutor.showEn[i]&&p.en?h("div",{class:"en",text:p.en}):null,!streaming&&p.tip?h("div",{class:"tip",text:"Tip: "+p.tip}):null,
       streaming?null:h("div",{class:"tools"},hasVoice()?h("button",{onclick:()=>say(p.es)},ic("speaker"),"Listen"):null,p.en?h("button",{text:tutor.showEn[i]?"Hide English":"Show English",onclick:()=>{tutor.showEn[i]=!tutor.showEn[i];render();}}):null)));});
