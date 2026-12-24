@@ -104,6 +104,7 @@ h1,h2,h3{font-family:var(--display);letter-spacing:-.015em;line-height:1.15;marg
 
 /* Lesson overlay */
 .lesson{position:absolute;inset:0;z-index:5;background:var(--bg);display:flex;flex-direction:column}
+.lesson h2[tabindex="-1"]:focus,.sheet h2[tabindex="-1"]:focus{outline:none}
 .lbar{display:flex;align-items:center;gap:12px;padding:14px 16px}
 .lbar .close{color:var(--muted);padding:10px;margin:-6px} .lbar .close svg{width:24px;height:24px}
 .prog{flex:1;height:14px;border-radius:99px;background:var(--line);overflow:hidden}
@@ -414,11 +415,15 @@ function buildPractice(){let pool=ALL_LESSONS.filter(l=>isDone(l.id));if(!pool.l
 
 /* ---------- Lesson runner ---------- */
 let L=null;
-function startLesson(lesson,practice){tickHearts();if(!practice&&state.hearts<=0){noHearts();return;}
+// While a lesson or sheet covers the app, the page behind it takes no focus or clicks.
+function setBehind(off){[".top","#main","#tabs"].forEach(s=>{$(s).inert=off;});}
+function refocus(key){const e=key&&document.querySelector(key);if(e)e.focus({preventScroll:true});}
+function focusIn(root){if(!root.contains(document.activeElement)){const t=root.querySelector("h2");if(t){t.tabIndex=-1;t.focus({preventScroll:true});}}}
+function startLesson(lesson,practice,back){if(L)return;if(back===undefined)back=focusKey();tickHearts();if(!practice&&state.hearts<=0){noHearts(back);return;}
   const makers=practice?buildPractice():buildLesson(lesson);
-  L={lesson,practice,queue:makers.map(m=>({make:m,again:false})),i:0,total:makers.length,cleared:0,mistakes:0,answered:0,correct:0};
-  const root=h("section",{class:"lesson",id:"lesson","aria-label":practice?"Practice":lesson.title});$("#app").append(root);showExercise();}
-function closeLesson(){stopDictation();try{caps.tts&&caps.tts.stop();}catch(e){}const el=$("#lesson");if(el)el.remove();L=null;render();}
+  L={lesson,practice,back,queue:makers.map(m=>({make:m,again:false})),i:0,total:makers.length,cleared:0,mistakes:0,answered:0,correct:0};
+  const root=h("section",{class:"lesson",id:"lesson",role:"dialog","aria-modal":"true","aria-label":practice?"Practice":lesson.title});setBehind(true);$("#app").append(root);showExercise();}
+function closeLesson(){stopDictation();try{caps.tts&&caps.tts.stop();}catch(e){}const el=$("#lesson");if(el)el.remove();const back=L&&L.back;L=null;setBehind(false);render();refocus(back);}
 function lessonBar(){return h("div",{class:"lbar"},h("button",{class:"close","aria-label":"Quit lesson",onclick:closeLesson},ic("x")),h("div",{class:"prog"},h("i",{style:`width:${Math.round(100*L.cleared/L.total)}%`})),L.practice?h("span",{class:"stat xp small",text:"Practice"}):h("span",{class:"stat hearts"},ic("heart"),String(state.hearts)));}
 function showExercise(){const root=$("#lesson");if(L.i>=L.queue.length)return finishLesson();const slot=L.queue[L.i];const ex=slot.make();
   const body=h("div",{class:"lbody"},h("h2",{text:ex.prompt}));const foot=h("div",{class:"lfoot"});const checkBtn=h("button",{class:"btn wide",disabled:true,text:"Check"});
@@ -428,7 +433,7 @@ function showExercise(){const root=$("#lesson");if(L.i>=L.queue.length)return fi
   const ctl={ready:b=>{checkBtn.disabled=!b;},finish:resolve,skip:()=>{stopDictation();L.cleared++;L.i++;showExercise();}};
   checkBtn.addEventListener("click",()=>resolve(ex.check()));
   if(!ex.auto)foot.append(checkBtn);else foot.append(h("div",{class:"muted small",text:"Tap a Spanish word, then its English meaning."}));
-  root.replaceChildren(lessonBar(),body,foot);ex.render(body,ctl);}
+  root.replaceChildren(lessonBar(),body,foot);ex.render(body,ctl);focusIn(root);}
 const PRAISE=["Correct!","Nicely done!","¡Muy bien!","¡Perfecto!","That's right!"];
 function feedback(foot,ex,res,next){const good=res.ok;foot.className="lfoot "+(good?"ok":"no");
   const box=h("div",{class:"fb"},h("h3",null,ic(good?"check":"x"),good?PRAISE[Math.floor(Math.random()*PRAISE.length)]:(res.soft?"Not quite, keep practicing":"Not quite")));
@@ -447,11 +452,12 @@ function finishLesson(){const xp=L.practice?5:10+(L.mistakes===0?5:0);const firs
   $("#lesson").replaceChildren(h("div",{class:"done-screen"},h("div",{class:"badge"},ic("star")),h("h2",{text:L.practice?"Practice complete":first?"Lesson complete":"Lesson reviewed"}),
     h("p",{class:"muted",text:L.practice?"You earned a heart back.":L.mistakes===0?"No mistakes. That earned a 5 XP bonus.":"Missed questions came back until you got them."}),
     h("div",{class:"tiles3"},h("div",{class:"card"},h("b",{text:"+"+xp}),h("span",{class:"small muted",text:"XP"})),h("div",{class:"card"},h("b",{text:acc+"%"}),h("span",{class:"small muted",text:"Accuracy"})),h("div",{class:"card"},h("b",{text:String(liveStreak())}),h("span",{class:"small muted",text:"Day streak"}))),
-    h("button",{class:"btn wide",text:"Continue",onclick:closeLesson})));}
+    h("button",{class:"btn wide",text:"Continue",onclick:closeLesson})));focusIn($("#lesson"));}
 function outOfHearts(){$("#lesson").replaceChildren(h("div",{class:"done-screen"},h("div",{class:"stat hearts",style:"font-size:3rem"},ic("heart")),h("h2",{text:"Out of hearts"}),h("p",{class:"muted",text:`A heart refills every 20 minutes. Next one in about ${nextHeartMin()} min. A practice round earns one right away.`}),
-  h("button",{class:"btn wide",text:"Practice to earn a heart",onclick:()=>{const el=$("#lesson");el.remove();L=null;startLesson(null,true);}}),h("button",{class:"btn ghost wide",text:"Back to lessons",onclick:closeLesson})));}
-function noHearts(){const sheet=h("div",{class:"sheet",onclick:e=>{if(e.target===sheet)sheet.remove();}},h("div",{class:"card stack"},h("h2",{text:"No hearts left"}),h("p",{class:"muted",style:"margin:0",text:`Next heart in about ${nextHeartMin()} min. A practice round earns one now.`}),
-  h("button",{class:"btn wide",text:"Practice to earn a heart",onclick:()=>{sheet.remove();startLesson(null,true);}}),h("button",{class:"btn ghost wide",text:"Not now",onclick:()=>sheet.remove()})));$("#app").append(sheet);}
+  h("button",{class:"btn wide",text:"Practice to earn a heart",onclick:()=>{const el=$("#lesson");el.remove();const back=L.back;L=null;startLesson(null,true,back);}}),h("button",{class:"btn ghost wide",text:"Back to lessons",onclick:closeLesson})));focusIn($("#lesson"));}
+function noHearts(back){if($(".sheet"))return;const close=()=>{sheet.remove();setBehind(false);refocus(back);};
+  const sheet=h("div",{class:"sheet",role:"dialog","aria-modal":"true","aria-labelledby":"sheet-title",onclick:e=>{if(e.target===sheet)close();},onkeydown:e=>{if(e.key==="Escape")close();}},h("div",{class:"card stack"},h("h2",{id:"sheet-title",text:"No hearts left"}),h("p",{class:"muted",style:"margin:0",text:`Next heart in about ${nextHeartMin()} min. A practice round earns one now.`}),
+  h("button",{class:"btn wide",text:"Practice to earn a heart",onclick:()=>{sheet.remove();startLesson(null,true,back);}}),h("button",{class:"btn ghost wide",text:"Not now",onclick:close})));setBehind(true);$("#app").append(sheet);sheet.querySelector("button").focus({preventScroll:true});}
 
 /* ---------- Views ---------- */
 let view="learn";
