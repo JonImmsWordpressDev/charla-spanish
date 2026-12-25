@@ -285,7 +285,9 @@ function checkText(input,accepted,known){const n=norm(input);if(!n)return{ok:fal
   return ending?{ok:false,note:"Check the ending: it changes the verb person or the gender."}:{ok:false};}
 function endingSwap(t,b){if(t.length!==b.length)return false;let d=-1;for(let i=0;i<t.length;i++)if(t[i]!==b[i]){if(d>=0)return false;d=i;}
   return d>=0&&(d===t.length-1||t[d+1]===" ")&&"aeo".includes(t[d])&&"aeo".includes(b[d]);}
-function esAccepted(es){const out=[es];const noArt=es.replace(/^(el|la|los|las|un|una)\s+/i,"");if(noArt!==es)out.push(noArt);const noPro=es.replace(/^(yo|tú|nosotros)\s+/i,"");if(noPro!==es)out.push(noPro);return out;}
+function esAccepted(es,en){const out=[es];const noArt=es.replace(/^(el|la|los|las|un|una)\s+/i,"");if(noArt!==es)out.push(noArt);const noPro=es.replace(/^(yo|tú|nosotros)\s+/i,"");if(noPro!==es)out.push(noPro);
+  /* "I ..." prompts: the dropped "yo" may be written, except where "I" is not the Spanish subject (me gusta) */
+  if(en&&/^I\b/.test(en)&&noPro===es&&!/^me\s+(gusta|encanta)/i.test(es))out.push("yo "+es[0].toLowerCase()+es.slice(1));return out;}
 const ES_KNOWN=new Set(COURSE.flatMap(u=>u.lessons.flatMap(l=>[...l.vocab.flatMap(v=>esAccepted(v[0])),...l.sentences.map(x=>x.es)])).map(bare));
 function enAccepted(v){const base=[v[1],...v.slice(2)];return base.flatMap(e=>[e,"the "+e,"a "+e,"an "+e]);}
 function spokenMatch(heard,target){const a=bare(heard).split(" ").filter(Boolean),t=bare(target).split(" ").filter(Boolean);if(!a.length)return false;const hit=t.filter(w=>a.some(x=>x===w||(w.length>3&&lev(x,w)<=1))).length;return hit/t.length>=0.6;}
@@ -387,7 +389,7 @@ function listen(s,lesson){let get;return{prompt:"Tap what you hear",ctx:`Listeni
   render(body,ctl){body.append(h("div",{class:"row",style:"justify-content:center"},soundBtn(s.es,"big"),h("button",{class:"sound slow","aria-label":"Play slowly",text:"SLOW",onclick:()=>say(s.es,true)})));
     const t=tokens(s.es);get=bankUI(body,ctl,t,distractors(lesson,"es",t),"es");body.append(h("button",{class:"link",text:"Can't listen right now",onclick:()=>ctl.skip()}));say(s.es);},
   check(){const u=get();return{ok:norm(u)===norm(s.es),correct:s.es,user:u,note:s.en};}};}
-function typeEs(en,es,word){let input;const acc=esAccepted(es);return{prompt:"Write this in Spanish",word,ctx:`Translate to Spanish: "${en}"`,
+function typeEs(en,es,word){let input;const acc=esAccepted(es,en);return{prompt:"Write this in Spanish",word,ctx:`Translate to Spanish: "${en}"`,
   render(body,ctl){input=h("input",{class:"field",id:"answer",type:"text",lang:"es",autocomplete:"off",autocapitalize:"off",autocorrect:"off",spellcheck:"false",placeholder:"Type in Spanish","aria-label":"Your answer in Spanish",oninput:()=>ctl.ready(input.value.trim().length>0)});
     const acs=h("div",{class:"accents"},[..."áéíóúñ¿¡"].map(c=>h("button",{type:"button",text:c,"aria-label":"Insert "+c,onclick:()=>{const p=input.selectionStart??input.value.length;input.value=input.value.slice(0,p)+c+input.value.slice(input.selectionEnd??p);input.focus();input.setSelectionRange(p+1,p+1);ctl.ready(true);}})));
     body.append(h("div",{class:"wordcard"},h("span",{text:en})),input,acs);setTimeout(()=>input.focus(),50);},
