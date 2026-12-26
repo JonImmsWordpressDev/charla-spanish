@@ -271,6 +271,7 @@ const shuffle=a=>{a=a.slice();for(let i=a.length-1;i>0;i--){const j=Math.floor(M
 const sample1=(a,n)=>shuffle(a).slice(0,n);
 const dayStr=(d=new Date())=>d.toLocaleDateString("en-CA");
 const daysAgo=n=>{const d=new Date();d.setDate(d.getDate()-n);return d;};
+const dayBefore=s=>{const[y,m,d]=s.split("-").map(Number);return dayStr(new Date(y,m-1,d-1));};
 
 /* ---------- Answer checking (pure) ---------- */
 function norm(s){return String(s).toLowerCase().replace(/[’`]/g,"'").replace(/\bi'm\b/g,"i am").replace(/\bit's\b/g,"it is").replace(/\b(he|she|where|what|that)'s\b/g,"$1 is").replace(/\b(you|we|they)'re\b/g,"$1 are").replace(/[¿?¡!.,;:"']/g,"").replace(/\s+/g," ").trim();}
@@ -319,7 +320,10 @@ function lessonOf(w){return ALL_LESSONS.find(l=>l.vocab.some(v=>v[0]===w));}
 function mergeProgress(a,b){a=tally(Object.assign(fresh(),a));b=tally(Object.assign(fresh(),b));
   if(a.resetAt!==b.resetAt){const keep=a.resetAt>b.resetAt?a:b;return JSON.parse(JSON.stringify(keep));}
   const newer=a.updatedAt>=b.updatedAt?a:b;const maxBy=(x,y)=>{const o={};for(const k of Object.keys(Object.assign({},x,y)).sort())o[k]=Math.max(x[k]||0,y[k]||0);return o;};
-  const day=a.lastDay===b.lastDay?{lastDay:a.lastDay,streak:Math.max(a.streak,b.streak)}:a.lastDay>b.lastDay?{lastDay:a.lastDay,streak:a.streak}:{lastDay:b.lastDay,streak:b.streak};
+  // A copy that practised the day before the later lastDay continues the run, even if the later copy restarted at 1 before it synced.
+  const later=a.lastDay>b.lastDay?a:b,earlier=later===a?b:a;
+  const day=a.lastDay===b.lastDay?{lastDay:a.lastDay,streak:Math.max(a.streak,b.streak)}:
+    {lastDay:later.lastDay,streak:earlier.lastDay&&earlier.lastDay===dayBefore(later.lastDay)?Math.max(later.streak,earlier.streak+1):later.streak};
   const dailyBy={};for(const k of Object.keys(Object.assign({},a.dailyBy,b.dailyBy)))dailyBy[k]=maxBy(a.dailyBy[k]||{},b.dailyBy[k]||{});
   return JSON.parse(JSON.stringify(tally(Object.assign(fresh(),{streak:day.streak,lastDay:day.lastDay,hearts:newer.hearts,heartsAt:newer.heartsAt,
     done:maxBy(a.done,b.done),xpBy:maxBy(a.xpBy,b.xpBy),dailyBy,missed:newer.missed,updatedAt:Math.max(a.updatedAt,b.updatedAt),resetAt:a.resetAt}))));}
