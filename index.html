@@ -434,7 +434,7 @@ function lessonBar(){return h("div",{class:"lbar"},h("button",{class:"close","ar
 function showExercise(){const root=$("#lesson");if(L.i>=L.queue.length)return finishLesson();const slot=L.queue[L.i];const ex=slot.make();
   const body=h("div",{class:"lbody"},h("h2",{text:ex.prompt}));const foot=h("div",{class:"lfoot"});const checkBtn=h("button",{class:"btn wide",disabled:true,text:"Check"});
   const next=()=>{L.i++;if(!L.practice&&state.hearts<=0)return outOfHearts();showExercise();};
-  const resolve=res=>{if(ex.word&&!res.soft){noteWord(ex.word,res.ok);save();}L.answered++;if(res.ok||res.soft){L.cleared++;L.correct++;}else{L.mistakes++;if(!L.practice){state.hearts=Math.max(0,state.hearts-1);if(!state.heartsAt)state.heartsAt=Date.now();save();}if(!slot.again)L.queue.push({make:slot.make,again:true});else L.cleared++;}
+  const resolve=res=>{if(ex.word&&!res.soft&&!(res.ok&&slot.again)){noteWord(ex.word,res.ok);save();}L.answered++;if(res.ok||res.soft){L.cleared++;L.correct++;}else{L.mistakes++;if(!L.practice){state.hearts=Math.max(0,state.hearts-1);if(!state.heartsAt)state.heartsAt=Date.now();save();}if(!slot.again)L.queue.push({make:slot.make,again:true});else L.cleared++;}
     root.querySelector(".lbar").replaceWith(lessonBar());body.querySelectorAll("button,input").forEach(b=>{if(!b.classList.contains("sound"))b.disabled=true;});feedback(foot,ex,res,next);};
   const ctl={ready:b=>{checkBtn.disabled=!b;},finish:resolve,skip:()=>{stopDictation();L.cleared++;L.i++;showExercise();}};
   checkBtn.addEventListener("click",()=>resolve(ex.check()));
