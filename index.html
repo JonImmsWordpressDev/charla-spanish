@@ -382,7 +382,7 @@ function distractors(lesson,lang,answerTokens){const have=new Set(answerTokens.m
 function bankEsEn(s,lesson){let get;const acc=[s.en,...(s.alt||[])];return{prompt:"Translate this sentence",ctx:`Translate to English: "${s.es}"`,
   render(body,ctl){body.append(h("div",{class:"wordcard"},hasVoice()?soundBtn(s.es):null,h("span",{lang:"es",text:s.es})));const t=tokens(s.en);get=bankUI(body,ctl,t,distractors(lesson,"en",t),"en");say(s.es);},
   check(){const u=get();return{ok:acc.some(a=>norm(a)===norm(u)),correct:s.en,user:u};}};}
-function bankEnEs(s,lesson){let get;const acc=esAccepted(s.es);return{prompt:"Write this in Spanish",ctx:`Translate to Spanish: "${s.en}"`,
+function bankEnEs(s,lesson){let get;const acc=esAccepted(s.es,s.en);return{prompt:"Write this in Spanish",ctx:`Translate to Spanish: "${s.en}"`,
   render(body,ctl){body.append(h("div",{class:"wordcard"},h("span",{text:s.en})));const t=tokens(s.es);get=bankUI(body,ctl,t,distractors(lesson,"es",t),"es");},
   check(){const u=get();return{ok:acc.some(a=>norm(a)===norm(u)),correct:s.es,user:u};}};}
 function listen(s,lesson){let get;return{prompt:"Tap what you hear",ctx:`Listening exercise. The audio said: "${s.es}"`,
