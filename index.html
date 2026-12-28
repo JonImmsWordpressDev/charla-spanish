@@ -470,10 +470,10 @@ let view="learn";
 const VIEWS=[["learn","Learn","book"],["tutor","Tutor","chat"],["profile","Progress","user"]];
 function route(){const k=location.hash.replace("#","");if(view==="tutor"&&k!=="tutor")stopDictation();view=VIEWS.some(v=>v[0]===k)?k:"learn";render();}
 function focusKey(){const a=document.activeElement;if(!a||!($("#main").contains(a)||$("#tabs").contains(a)))return null;return a.dataset.key?`[data-key="${CSS.escape(a.dataset.key)}"]`:a.id?"#"+CSS.escape(a.id):null;}
-function render(){tickHearts();const fk=focusKey();
+function render(){tickHearts();const fk=focusKey();const ae=document.activeElement,sel=fk&&ae&&typeof ae.selectionStart==="number"?[ae.selectionStart,ae.selectionEnd,ae.selectionDirection]:null;
   $("#s-streak").replaceChildren(ic("flame"),String(liveStreak()));$("#s-xp").replaceChildren(ic("bolt"),String(state.xp));$("#s-hearts").replaceChildren(ic("heart"),String(state.hearts));
   $("#tabs").replaceChildren(...VIEWS.map(([k,label,icon])=>h("a",{href:"#"+k,"data-key":"tab-"+k,"aria-current":view===k?"page":null},ic(icon),label)));
-  const main=$("#main");const y=main.scrollTop;main.replaceChildren(...(view==="tutor"?tutorView():view==="profile"?profileView():learnView()));main.scrollTop=view===render.last?y:0;render.last=view;const fe=fk&&(main.querySelector(fk)||$("#tabs").querySelector(fk));if(fe)fe.focus({preventScroll:true});}
+  const main=$("#main");const y=main.scrollTop;main.replaceChildren(...(view==="tutor"?tutorView():view==="profile"?profileView():learnView()));main.scrollTop=view===render.last?y:0;render.last=view;const fe=fk&&(main.querySelector(fk)||$("#tabs").querySelector(fk));if(fe){fe.focus({preventScroll:true});if(sel&&typeof fe.setSelectionRange==="function")try{fe.setSelectionRange(...sel);}catch(e){}}}
 function ring(done,goal){const c=2*Math.PI*26,p=Math.min(1,done/goal);return h("span",{html:`<svg class="ring" viewBox="0 0 64 64" role="img" aria-label="${done} of ${goal} XP today"><circle class="bg" cx="32" cy="32" r="26"/><circle class="fg" cx="32" cy="32" r="26" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p)}"/></svg>`}).firstChild;}
 function learnView(){const cur=currentLesson();const t=todayXp();const out=[];
   out.push(h("div",{class:"card goal"},ring(t,GOAL),h("div",{style:"flex:1"},h("b",{text:`${t} / ${GOAL} XP today`}),h("div",{class:"muted small",text:t>=GOAL?"Daily goal reached. ¡Buen trabajo!":state.hearts<MAX_HEARTS?`Next heart in about ${nextHeartMin()} min`:cur?`Up next: ${cur.title}`:"Course complete. Keep practicing."})),
